@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Glow – LEDDMX Controller</title>
+<meta name="theme-color" content="#0b0b10">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#0b0b10;--card:#15151d;--line:#262633;--txt:#ececf3;--dim:#8a8aa0;--acc:#7c5cff;--glow:#7c5cff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.4 system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.wrap{max-width:480px;margin:0 auto;padding:16px}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+h1{font-size:20px;margin:0;font-weight:650}
+.status{font-size:13px;color:var(--dim)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#555;margin-right:6px}
+.on .dot{background:#3ddc84;box-shadow:0 0 8px #3ddc84}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;margin-bottom:14px}
+button,select{font:inherit;color:var(--txt);background:#1e1e29;border:1px solid var(--line);border-radius:14px;padding:12px;cursor:pointer}
+button:active{transform:scale(.97)}
+.primary{background:var(--acc);border-color:var(--acc);width:100%;font-weight:600}
+.row{display:flex;gap:10px}.row>*{flex:1}
+.power{height:64px;font-size:18px;font-weight:600}
+.power.lit{background:var(--glow);border-color:var(--glow);box-shadow:0 0 28px -4px var(--glow)}
+.wheelbox{display:flex;justify-content:center}
+canvas{touch-action:none;border-radius:50%;max-width:100%}
+.label{font-size:13px;color:var(--dim);margin:12px 0 6px;display:flex;justify-content:space-between}
+input[type=range]{width:100%;height:34px;accent-color:var(--acc)}
+.sw{display:grid;grid-template-columns:repeat(8,1fr);gap:8px}
+.sw button{aspect-ratio:1;padding:0;border-radius:50%;border:2px solid #0006}
+.modes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.modes button.sel{background:var(--acc);border-color:var(--acc)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+.chip{width:38px;height:38px;border-radius:50%;border:2px solid #fff3;padding:0;position:relative}
+.chip::after{content:"×";position:absolute;right:-4px;top:-6px;background:#000c;border-radius:50%;width:16px;height:16px;font-size:12px;line-height:16px}
+.chips .empty{color:var(--dim);font-size:13px}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin:0 0 10px;font-weight:600}
+details summary{color:var(--dim);cursor:pointer;font-size:14px}
+input[type=text],input[type=number]{width:100%;background:#0e0e14;color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:12px;font:14px ui-monospace,monospace}
+pre{font:12px ui-monospace,monospace;color:var(--dim);white-space:pre-wrap;max-height:140px;overflow:auto;margin:8px 0 0}
+.warn{font-size:13px;color:#ffb86b;margin-top:10px}
+.note{font-size:12px;color:var(--dim);margin-top:8px}
+.timer{display:flex;gap:8px;align-items:center}
+.timer input{width:90px}
+.rule{display:grid;grid-template-columns:1fr 1fr 44px 44px;gap:8px;align-items:center;margin-bottom:10px}
+.rule input[type=time]{background:#0e0e14;color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:10px;font:inherit;width:100%}
+.rule input[type=color]{width:44px;height:44px;padding:0;border:none;background:none}
+.rule .offb{padding:0;height:44px}.rule .offb.sel{background:#444}
+.rule .x{grid-column:1/-1;font-size:12px;color:var(--dim);display:flex;justify-content:space-between;margin-top:-4px}
+.rule .x button{padding:4px 10px;font-size:12px}
+.sw2{display:flex;align-items:center;justify-content:space-between}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Glow</h1>
+    <div class="status" id="status"><span class="dot"></span><span id="stxt">Not connected</span></div>
+  </header>
+
+  <div class="card">
+    <button class="primary" id="connect">Connect to LED strip</button>
+    <div class="warn" id="support" hidden>Web Bluetooth isn't available here. Open this page in Chrome on Android, over https.</div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <button class="power" id="pon">On</button>
+      <button class="power" id="poff">Off</button>
+    </div>
+    <div class="label"><span>Sleep timer (turn off after)</span><span id="sleepv">off</span></div>
+    <div class="row">
+      <button data-sleep="0">Off</button><button data-sleep="15">15m</button><button data-sleep="30">30m</button><button data-sleep="60">1h</button><button data-sleep="120">2h</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Colour</h2>
+    <div class="wheelbox"><canvas id="wheel" width="300" height="300"></canvas></div>
+    <div class="label"><span>Brightness</span><span id="bv">100%</span></div>
+    <input type="range" id="bri" min="1" max="100" value="100">
+    <div class="label"><span>Quick colours</span></div>
+    <div class="sw" id="sw"></div>
+  </div>
+
+  <div class="card">
+    <h2>Colour changer</h2>
+    <div class="modes" id="modes"></div>
+    <div class="label"><span>Colours in the sequence</span><span id="cnt">0</span></div>
+    <div class="chips" id="chips"></div>
+    <button style="width:100%" id="addc">+ Add current colour</button>
+    <div class="label"><span>Change colour every</span><span id="ivv">5 s</span></div>
+    <input type="range" id="iv" min="1" max="600" value="5">
+    <div class="label"><span>Fade time (Fade mode)</span><span id="fdv">2 s</span></div>
+    <input type="range" id="fd" min="0" max="60" value="2">
+    <div style="margin-top:12px"><button class="primary" id="run">Start</button></div>
+    <div class="note">Rainbow, Breathe and Strobe use your current colour/brightness (Rainbow ignores the list). These run from this page, so keep Chrome open and the screen on while they run. The screen is kept awake automatically.</div>
+  </div>
+
+  <div class="card">
+    <div class="sw2"><h2 style="margin:0">Daily schedule</h2><button id="schedon">Off</button></div>
+    <div class="note" style="margin:8px 0 12px">Each row: start time, end time, then a colour (or tap <b>⏻</b> to switch the strip off in that window). Overnight windows like 20:00 → 06:00 work. Works only while this page is open in Chrome with the strip in range; it reconnects by itself if the link drops.</div>
+    <div id="rules"></div>
+    <button style="width:100%" id="addrule">+ Add time window</button>
+    <div class="note" id="schednow"></div>
+  </div>
+
+  <div class="card">
+    <details>
+      <summary>Advanced: send raw bytes</summary>
+      <div style="margin-top:10px"><input type="text" id="raw" placeholder="7B FF 07 FF 00 00 FF FF BF"></div>
+      <button style="width:100%;margin-top:8px" id="sendraw">Send</button>
+      <pre id="log"></pre>
+    </details>
+  </div>
+</div>
+
+<script>
+const SERVICE = 0xffe0, CHAR = 0xffe1;
+let device, chr, lastSend = 0, pending = null;
+let curHue = 0, curSat = 0, bri = 100;
+let base = [255, 255, 255];           // colour at full brightness
+let running = false, mode = 'fade', seq = [], timerId = null, wakeLock = null, sleepT = null;
+
+const $ = id => document.getElementById(id);
+const log = s => { const l = $('log'); l.textContent = s + '\n' + l.textContent.slice(0, 1500); };
+const hex = a => [...a].map(b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ');
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+
+if (!navigator.bluetooth) $('support').hidden = false;
+function setStatus(t, on) { $('stxt').textContent = t; $('status').classList.toggle('on', !!on); }
+
+async function gattSetup() {
+  setStatus('Connecting…', false);
+  const server = await device.gatt.connect();
+  const svc = await server.getPrimaryService(SERVICE);
+  chr = await svc.getCharacteristic(CHAR);
+  setStatus(device.name, true);
+  $('connect').textContent = 'Reconnect';
+  lastRule = null; if (typeof applySched === 'function') setTimeout(() => applySched(true), 400);
+}
+async function reconnectLoop() {
+  if (reconnecting || !device || chr) return;
+  reconnecting = true;
+  for (let i = 0; i < 40 && !chr; i++) {
+    try { await gattSetup(); break; } catch (e) { setStatus('Reconnecting…', false); await new Promise(r => setTimeout(r, 6000)); }
+  }
+  reconnecting = false;
+}
+async function connect() {
+  try {
+    device = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'LEDDMX' }], optionalServices: [SERVICE] });
+    device.addEventListener('gattserverdisconnected', () => { chr = null; setStatus('Disconnected', false); stopRun(); if (sched.on) reconnectLoop(); });
+    await gattSetup();
+  } catch (e) { setStatus(e.message || 'Failed', false); }
+}
+
+async function write(data) {
+  lastSend = performance.now();
+  try {
+    if (chr.writeValueWithoutResponse) await chr.writeValueWithoutResponse(data); else await chr.writeValue(data);
+    log('→ ' + hex(data));
+  } catch (e) { log('✗ ' + e.message); }
+}
+function send(bytes, force) {
+  if (!chr) { setStatus('Not connected', false); return; }
+  const data = new Uint8Array(bytes), now = performance.now();
+  if (!force && now - lastSend < 60) {
+    pending = data; clearTimeout(send.t);
+    send.t = setTimeout(() => { if (pending) { const p = pending; pending = null; write(p); } }, 65);
+    return;
+  }
+  pending = null; clearTimeout(send.t);
+  write(data);
+}
+
+// ---- protocol (LEDDMX-03, 9-byte 7B…BF packets) ----
+const P = {
+  on:  () => [0x7B,0xFF,0x04,0x01,0xFF,0xFF,0xFF,0xFF,0xBF],
+  off: () => [0x7B,0x04,0x04,0x00,0xFF,0xFF,0xFF,0xFF,0xBF],
+  rgb: (r,g,b) => [0x7B,0xFF,0x07,r|0,g|0,b|0,0xFF,0xFF,0xBF],
+};
+
+// Brightness is done in software: scale RGB. (The strip's own brightness packet switched it off.)
+const scaled = (c, k = 1) => c.map(v => clamp(Math.round(v * bri / 100 * k), 0, 255));
+function showColour(c, force, k = 1) {
+  const s = scaled(c, k);
+  send(P.rgb(...s), force);
+}
+function setBase(c, force) {
+  base = c;
+  document.documentElement.style.setProperty('--glow', `rgb(${c})`);
+  showColour(c, force);
+}
+
+// ---- colour wheel ----
+const cv = $('wheel'), ctx = cv.getContext('2d'), R = 150;
+function hsv2rgb(h, s, v) {
+  const f = n => { const k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); };
+  return [Math.round(f(5) * 255), Math.round(f(3) * 255), Math.round(f(1) * 255)];
+}
+function drawWheel() {
+  const img = ctx.createImageData(300, 300);
+  for (let y = 0; y < 300; y++) for (let x = 0; x < 300; x++) {
+    const dx = x - R, dy = y - R, d = Math.hypot(dx, dy), i = (y * 300 + x) * 4;
+    if (d <= R) {
+      const h = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
+      img.data.set([...hsv2rgb(h, d / R, 1), 255], i);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+function marker() {
+  drawWheel();
+  const a = curHue * Math.PI / 180, d = curSat * R, x = R + Math.cos(a) * d, y = R + Math.sin(a) * d;
+  ctx.beginPath(); ctx.arc(x, y, 13, 0, 7);
+  ctx.lineWidth = 4; ctx.strokeStyle = '#fff'; ctx.stroke();
+  ctx.lineWidth = 1.5; ctx.strokeStyle = '#000a'; ctx.stroke();
+}
+function pick(e) {
+  const rect = cv.getBoundingClientRect(), k = 300 / rect.width;
+  const x = (e.clientX - rect.left) * k - R, y = (e.clientY - rect.top) * k - R;
+  curHue = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+  curSat = clamp(Math.hypot(x, y) / R, 0, 1);
+  marker(); stopRun(); setBase(hsv2rgb(curHue, curSat, 1));
+}
+let dragging = false;
+cv.addEventListener('pointerdown', e => { dragging = true; cv.setPointerCapture(e.pointerId); pick(e); });
+cv.addEventListener('pointermove', e => { if (dragging) pick(e); });
+cv.addEventListener('pointerup', () => { dragging = false; });
+marker();
+
+// ---- quick colours ----
+['#ff0000','#ff6a00','#ffd400','#00ff40','#00e5ff','#0044ff','#a100ff','#ff00aa'].forEach(c => {
+  const b = document.createElement('button'); b.style.background = c;
+  b.onclick = () => { stopRun(); setBase([1,3,5].map(i => parseInt(c.substr(i, 2), 16)), true); };
+  $('sw').appendChild(b);
+});
+
+// ---- brightness ----
+$('bri').oninput = e => {
+  bri = +e.target.value; $('bv').textContent = bri + '%';
+  if (!running || mode === 'rainbow' || mode === 'breathe' || mode === 'strobe') { if (!running) showColour(base); }
+};
+
+// ---- colour changer engine ----
+const MODES = [['fade','Fade'],['jump','Jump'],['rainbow','Rainbow'],['breathe','Breathe'],['strobe','Strobe'],['random','Random']];
+MODES.forEach(([k, n]) => {
+  const b = document.createElement('button'); b.textContent = n; b.dataset.k = k;
+  if (k === mode) b.classList.add('sel');
+  b.onclick = () => { mode = k; document.querySelectorAll('.modes button').forEach(x => x.classList.toggle('sel', x === b)); if (running) startRun(); };
+  $('modes').appendChild(b);
+});
+function renderChips() {
+  const c = $('chips'); c.innerHTML = '';
+  if (!seq.length) c.innerHTML = '<span class="empty">None yet — pick a colour on the wheel, then tap “Add”.</span>';
+  seq.forEach((col, i) => {
+    const b = document.createElement('button'); b.className = 'chip'; b.style.background = `rgb(${col})`;
+    b.onclick = () => { seq.splice(i, 1); renderChips(); if (running) startRun(); };
+    c.appendChild(b);
+  });
+  $('cnt').textContent = seq.length;
+}
+renderChips();
+$('addc').onclick = () => { seq.push(base.slice()); renderChips(); if (running) startRun(); };
+$('iv').oninput = e => { $('ivv').textContent = e.target.value + ' s'; if (running) startRun(); };
+$('fd').oninput = e => { $('fdv').textContent = e.target.value + ' s'; if (running) startRun(); };
+
+function stopRun() {
+  running = false; clearInterval(timerId); timerId = null;
+  $('run').textContent = 'Start';
+  if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+}
+async function startRun() {
+  if (!chr) { setStatus('Connect first', false); return; }
+  clearInterval(timerId);
+  const needsList = mode === 'fade' || mode === 'jump' || mode === 'random';
+  if (needsList && seq.length < 2) { log('✗ add at least 2 colours'); $('chips').insertAdjacentHTML('beforeend', ''); alert2('Add at least 2 colours to the sequence first.'); return; }
+  running = true; $('run').textContent = 'Stop';
+  try { if (navigator.wakeLock && !wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+  const interval = +$('iv').value * 1000, fade = Math.min(+$('fd').value * 1000, interval);
+  const t0 = performance.now(), TICK = 70;
+  let lastIdx = -1, lastSent = null;
+  const emit = (c, k = 1) => { const s = scaled(c, k).join(); if (s !== lastSent) { lastSent = s; showColour(c, false, k); } };
+  timerId = setInterval(() => {
+    const t = performance.now() - t0;
+    if (mode === 'jump' || mode === 'fade') {
+      const n = seq.length, step = Math.floor(t / interval), i = step % n, j = (i + 1) % n, ph = t - step * interval;
+      const hold = interval - fade;
+      if (mode === 'jump' || fade === 0 || ph < hold) { if (i !== lastIdx || mode === 'fade') { lastIdx = i; emit(seq[i]); } }
+      else { const f = (ph - hold) / fade; emit(seq[i].map((v, x) => lerp(v, seq[j][x], f))); }
+    } else if (mode === 'random') {
+      const step = Math.floor(t / interval);
+      if (step !== lastIdx) { lastIdx = step; emit(seq[Math.floor(Math.random() * seq.length)]); }
+    } else if (mode === 'rainbow') {
+      const period = Math.max(interval * 6, 3000);   // time for a full colour loop
+      emit(hsv2rgb((t / period * 360) % 360, 1, 1));
+    } else if (mode === 'breathe') {
+      const period = Math.max(interval, 1500);
+      emit(base, 0.08 + 0.92 * (0.5 - 0.5 * Math.cos(t / period * 2 * Math.PI)));
+    } else if (mode === 'strobe') {
+      const half = Math.max(interval * 20, 150);      // short flashes; slider = speed
+      emit(base, Math.floor(t / half) % 2 ? 0 : 1);
+    }
+  }, TICK);
+}
+function alert2(m) { setStatus(m, !!chr); setTimeout(() => setStatus(chr ? device.name : 'Not connected', !!chr), 2500); }
+$('run').onclick = () => running ? stopRun() : startRun();
+
+// ---- power + sleep timer ----
+$('pon').onclick = () => { $('pon').classList.add('lit'); send(P.on(), true); setTimeout(() => showColour(base, true), 150); };
+$('poff').onclick = () => { stopRun(); $('pon').classList.remove('lit'); send(P.off(), true); };
+document.querySelectorAll('[data-sleep]').forEach(b => b.onclick = () => {
+  clearTimeout(sleepT); const m = +b.dataset.sleep;
+  $('sleepv').textContent = m ? `in ${m} min` : 'off';
+  if (m) sleepT = setTimeout(() => { stopRun(); send(P.off(), true); $('sleepv').textContent = 'off'; }, m * 60000);
+});
+
+// ---- daily schedule ----
+let sched = { on: false, rules: [] }, lastRule = null, reconnecting = false;
+try { const d = JSON.parse(localStorage.getItem('glow.sched')); if (d && Array.isArray(d.rules)) sched = d; } catch (e) {}
+const saveSched = () => { try { localStorage.setItem('glow.sched', JSON.stringify(sched)); } catch (e) {} };
+const toMin = t => { const [h, m] = (t || '0:0').split(':').map(Number); return h * 60 + m; };
+const hexRgb = h => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16));
+function activeRule() {
+  const d = new Date(), n = d.getHours() * 60 + d.getMinutes();
+  for (let i = sched.rules.length - 1; i >= 0; i--) {
+    const r = sched.rules[i], a = toMin(r.start), b = toMin(r.end);
+    if (a === b) continue;
+    if (a < b ? (n >= a && n < b) : (n >= a || n < b)) return i;
+  }
+  return -1;
+}
+function applySched(force) {
+  if (!sched.on) { $('schednow').textContent = ''; return; }
+  const i = activeRule(), r = sched.rules[i];
+  $('schednow').textContent = i < 0 ? 'No window active right now.' : `Active now: ${r.start} → ${r.end} (${r.off ? 'off' : r.colour})`;
+  const key = i < 0 ? null : JSON.stringify(r);
+  if (!force && key === lastRule) return;
+  lastRule = key;
+  if (i < 0 || !chr) { if (!chr) lastRule = null; return; }
+  stopRun();
+  if (r.off) { $('pon').classList.remove('lit'); send(P.off(), true); }
+  else { send(P.on(), true); setTimeout(() => setBase(hexRgb(r.colour), true), 200); }
+}
+function renderRules() {
+  const box = $('rules'); box.innerHTML = '';
+  sched.rules.forEach((r, i) => {
+    const row = document.createElement('div'); row.className = 'rule';
+    const t1 = Object.assign(document.createElement('input'), { type: 'time', value: r.start });
+    const t2 = Object.assign(document.createElement('input'), { type: 'time', value: r.end });
+    const c = Object.assign(document.createElement('input'), { type: 'color', value: r.colour });
+    const o = document.createElement('button'); o.className = 'offb' + (r.off ? ' sel' : ''); o.textContent = '⏻'; o.title = 'Off in this window';
+    const x = document.createElement('div'); x.className = 'x';
+    const del = document.createElement('button'); del.textContent = 'Delete'; x.innerHTML = '<span>start · end · colour · off</span>'; x.appendChild(del);
+    const upd = () => { r.start = t1.value; r.end = t2.value; r.colour = c.value; saveSched(); applySched(true); };
+    t1.onchange = t2.onchange = c.onchange = upd;
+    o.onclick = () => { r.off = !r.off; o.classList.toggle('sel', r.off); saveSched(); applySched(true); };
+    del.onclick = () => { sched.rules.splice(i, 1); saveSched(); renderRules(); lastRule = null; applySched(true); };
+    row.append(t1, t2, c, o, x); box.appendChild(row);
+  });
+}
+$('addrule').onclick = () => { sched.rules.push({ start: '20:00', end: '06:00', colour: '#ff6a00', off: false }); saveSched(); renderRules(); };
+$('schedon').onclick = () => { sched.on = !sched.on; $('schedon').textContent = sched.on ? 'On' : 'Off'; $('schedon').style.background = sched.on ? 'var(--acc)' : ''; saveSched(); lastRule = null; applySched(true); };
+$('schedon').textContent = sched.on ? 'On' : 'Off'; if (sched.on) $('schedon').style.background = 'var(--acc)';
+renderRules(); setInterval(() => applySched(false), 15000); setTimeout(() => applySched(false), 500);
+
+// ---- raw ----
+$('connect').onclick = connect;
+$('sendraw').onclick = () => {
+  const b = $('raw').value.trim().split(/[\s,]+/).filter(Boolean).map(h => parseInt(h, 16));
+  if (b.length && b.every(n => n >= 0 && n < 256)) send(b, true); else log('✗ invalid hex');
+};
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState === 'visible' && running && !wakeLock) { try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {} }
+});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
